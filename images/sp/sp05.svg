@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400" font-family="'Be Vietnam Pro','Segoe UI',Arial,sans-serif">
+<rect width="300" height="400" fill="#2a4f8a"/><rect width="30" height="400" fill="#000" fill-opacity=".22"/>
+<rect x="55" y="38" width="220" height="3" fill="#f3d493"/><rect x="55" y="300" width="220" height="2" fill="#f3d493" fill-opacity=".7"/>
+<g transform="translate(-10,0)"><text x="165" y="160" text-anchor="middle" font-size="26" font-weight="700" fill="#fff">Số Đỏ</text></g>
+<g transform="translate(-10,0)"><text x="165" y="352" text-anchor="middle" font-size="14" fill="#f3d493">Vũ Trọng Phụng</text></g>
+<circle cx="260" cy="372" r="9" fill="#f3d493" fill-opacity=".85"/></svg>

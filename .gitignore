@@ -1,0 +1,4 @@
+# Ảnh do admin upload khi chạy thử
+images/upload/
+*.log
+.env

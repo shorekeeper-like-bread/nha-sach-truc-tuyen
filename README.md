@@ -34,6 +34,41 @@ Website bán sách có **phân quyền Quản trị / Khách hàng**: đặt hà
 - Mỗi lần tải trang đều đọc lại quyền trong CSDL, nên khóa hoặc hạ quyền có hiệu lực ngay.
 - Khách không xem được đơn của người khác và không vào được `/quantri/`.
 
+## Cấu trúc mã nguồn và luồng xử lý
+
+```
+includes/
+  init.php        # include ĐẦU mọi trang: session, kết nối CSDL, khôi phục "ghi nhớ đăng nhập", hàm tiện ích, CSRF
+  dbcon.php       # class dbcon: kết nối mysqli + toàn bộ truy vấn trang khách (prepared statement), DatHang()
+  quantritin.php  # class quantritin extends dbcon: truy vấn trang quản trị, checkLogin()
+  header.php, footer.php, card.php, menu_tk.php
+process.php       # MỘT cửa xử lý mọi form POST của trang khách
+quantri/
+  index.php       # khung trang quản trị: index.php?p=dashboard | donhang_ds | sanpham_ds | ...
+  xuly.php        # xử lý mọi thao tác ghi của quản trị (POST + CSRF)
+sql/nhasach.sql   # 8 bảng + dữ liệu mẫu
+```
+
+**1. Mọi form đi qua một cửa.** Form của trang khách gửi về `process.php`. File này kiểm tra CSRF (`hash_equals`), rồi rẽ nhánh theo tên nút: `login`, `dangky`, `themgio`, `dathang`, `huydon`, `capnhat_tk`, `doimatkhau`, `danhgia`. Xử lý xong thì chuyển trang kèm thông báo một lần (Post/Redirect/Get), nên tải lại trang không gửi trùng đơn. Trang quản trị dùng `quantri/xuly.php` theo cùng cách.
+
+**2. Đặt hàng trong một transaction** (`dbcon::DatHang()`):
+1. `BEGIN`, rồi `SELECT … FROM gio_hang JOIN san_pham … FOR UPDATE` để khóa các dòng sách trong giỏ, tránh 2 người mua cùng lúc làm âm kho.
+2. Kiểm tra sách còn bán (`HienThi = 1`) và đủ tồn, rồi tính tạm tính và phí ship (30.000 đ, miễn phí từ 300.000 đ).
+3. `INSERT don_hang` với mã tạm, lấy `insert_id`, rồi đặt mã đẹp `DH` + `yymmdd` + số thứ tự.
+4. `INSERT chi_tiet_don_hang`, lưu lại tên và giá lúc mua, để sau này đổi giá cũng không làm sai đơn cũ.
+5. `UPDATE san_pham SET SoLuongTon = SoLuongTon - n, DaBan = DaBan + n WHERE … AND SoLuongTon >= n`. Điều kiện này là lớp chặn thứ hai chống bán quá tồn kho.
+6. Xóa giỏ, `COMMIT`. Bước nào lỗi thì `ROLLBACK` toàn bộ và báo lỗi cho khách.
+
+**3. Vòng đời đơn hàng.** `0 Chờ xác nhận → 1 Đã xác nhận → 2 Đang giao → 3 Hoàn thành`, hoặc `4 Đã hủy`. Admin chỉ chuyển được theo đúng luồng. Khách chỉ hủy được khi đơn ở trạng thái 0. Hủy đơn thì hoàn kho và trừ số đã bán trong cùng một transaction.
+
+**4. Phân quyền đọc lại từ CSDL mỗi request.** `users.VaiTro` là 0 (khách) hoặc 1 (quản trị), `users.TrangThai` là 1 (hoạt động) hoặc 0 (khóa). `checkLogin()` không tin session mà đọc lại tài khoản trong CSDL, nên admin vừa khóa hay hạ quyền ai thì người đó bị đăng xuất ngay. Đăng nhập thì `session_regenerate_id(true)` để chống chiếm phiên.
+
+**5. Ghi nhớ đăng nhập 7 ngày.** Cookie `httponly`, `SameSite=Lax` chứa `idUser:token` (32 byte ngẫu nhiên). CSDL chỉ lưu `sha256(token)`, đổi mật khẩu thì hủy token cũ.
+
+**6. Đánh giá.** Khách chỉ được đánh giá sách nằm trong một đơn **Hoàn thành** của chính mình. `UNIQUE(idSP, idUser)` đảm bảo mỗi người một đánh giá cho mỗi sách.
+
+**7. Chặn lỗi thường gặp.** `h()` = `htmlspecialchars` cho mọi dữ liệu in ra (chống XSS). `safe_next()` chỉ cho chuyển hướng về file `.php` nội bộ (chống open redirect). Sách đã có trong đơn thì không xóa hẳn được, chỉ ẩn bằng cột `HienThi`.
+
 ## Chạy thử (XAMPP)
 
 1. Chép thư mục dự án vào `C:\xampp\htdocs\` (ví dụ `C:\xampp\htdocs\nha-sach-truc-tuyen`).
